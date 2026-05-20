@@ -4,11 +4,11 @@
 
 local wezterm = require("wezterm")
 
--- Build {id, label} choice list from every pane across all workspaces.
+-- Build {id, label} choice list from every pane across all tabs, with aligned columns.
 local function pane_choices(skip_pane_id)
-    local choices = {}
+    local rows = {}
+
     for _, mux_win in ipairs(wezterm.mux.all_windows()) do
-        local workspace = mux_win:get_workspace()
         for tab_idx, tab in ipairs(mux_win:tabs()) do
             for _, info in ipairs(tab:panes_with_info()) do
                 local pane = info.pane
@@ -16,19 +16,35 @@ local function pane_choices(skip_pane_id)
                 if pane_id ~= skip_pane_id then
                     local proc = pane:get_foreground_process_name() or ""
                     proc = proc:match("([^/\\]+)$") or proc
-                    local title = pane:get_title() or ""
+                    local title = (pane:get_title() or ""):match("[ -~].*") or ""
                     local cwd_uri = pane:get_current_working_dir()
                     local cwd = cwd_uri and (cwd_uri.file_path or tostring(cwd_uri)) or ""
                     cwd = cwd:gsub("^" .. wezterm.home_dir, "~")
                     local marker = info.is_active and "*" or " "
-                    local label = string.format(
-                        "[%s%s] t%d · %s · %s · %s",
-                        workspace, marker, tab_idx, proc, title, cwd
-                    )
-                    table.insert(choices, { id = tostring(pane_id), label = label })
+                    table.insert(rows, {
+                        id     = tostring(pane_id),
+                        col1   = string.format("t%d%s", tab_idx, marker),
+                        col2   = proc,
+                        col3   = title,
+                        col4   = cwd,
+                    })
                 end
             end
         end
+    end
+
+    -- compute column widths
+    local w1, w2, w3 = 0, 0, 0
+    for _, r in ipairs(rows) do
+        w1 = math.max(w1, #r.col1)
+        w2 = math.max(w2, #r.col2)
+        w3 = math.max(w3, #r.col3)
+    end
+
+    local fmt = string.format("%%-%ds  %%-%ds  %%-%ds  %%s", w1, w2, w3)
+    local choices = {}
+    for _, r in ipairs(rows) do
+        table.insert(choices, { id = r.id, label = string.format(fmt, r.col1, r.col2, r.col3, r.col4) })
     end
     return choices
 end
